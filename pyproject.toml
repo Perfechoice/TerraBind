@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "terrabind-chembert"
+version = "0.1.0"
+description = "A TerraBind-style protein-ligand binding model skeleton using ChemBERT-style ligand encoders."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "torch>=2.2",
+  "transformers>=4.40",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
