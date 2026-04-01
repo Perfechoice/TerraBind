@@ -1,0 +1,19 @@
+name: terrabind
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+  - defaults
+dependencies:
+  - python>=3.10,<3.13
+  - pytorch>=2.6
+  - torchvision
+  - torchaudio
+  - numpy
+  - pip
+  - pip:
+    - transformers>=4.40
+    - huggingface-hub>=0.23
+    - safetensors>=0.4
+    - sentencepiece
+    - pytest

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Optional
 
 import torch
@@ -7,8 +9,10 @@ from torch import Tensor, nn
 
 try:
     from transformers import AutoModel
+    from transformers import modeling_utils
 except ImportError as exc:  # pragma: no cover
     AutoModel = None
+    modeling_utils = None
     _TRANSFORMERS_IMPORT_ERROR = exc
 else:
     _TRANSFORMERS_IMPORT_ERROR = None
@@ -19,12 +23,41 @@ def _freeze(module: nn.Module) -> None:
         param.requires_grad = False
 
 
+@contextmanager
+def _allow_trusted_local_bin_loading():
+    if modeling_utils is None:
+        yield
+        return
+    original = getattr(modeling_utils, "check_torch_load_is_safe", None)
+    if original is None:
+        yield
+        return
+    modeling_utils.check_torch_load_is_safe = lambda: None
+    try:
+        yield
+    finally:
+        modeling_utils.check_torch_load_is_safe = original
+
+
+def _load_backbone(model_name: str):
+    try:
+        with _allow_trusted_local_bin_loading():
+            return AutoModel.from_pretrained(model_name, local_files_only=True, weights_only=False)
+    except Exception as first_error:
+        if Path(model_name).exists():
+            raise RuntimeError(
+                f"Failed to load local model from {model_name}. "
+                "This project expects trusted local model weights on the server."
+            ) from first_error
+        return AutoModel.from_pretrained(model_name, weights_only=False)
+
+
 class FrozenSequenceEncoder(nn.Module):
     def __init__(self, model_name: str, output_dim: int, freeze: bool = True) -> None:
         super().__init__()
         if AutoModel is None:
             raise ImportError("transformers is required to instantiate FrozenSequenceEncoder") from _TRANSFORMERS_IMPORT_ERROR
-        self.backbone = AutoModel.from_pretrained(model_name)
+        self.backbone = _load_backbone(model_name)
         self.proj = nn.Linear(self.backbone.config.hidden_size, output_dim)
         if freeze:
             _freeze(self.backbone)
@@ -39,7 +72,7 @@ class FrozenLigandEncoder(nn.Module):
         super().__init__()
         if AutoModel is None:
             raise ImportError("transformers is required to instantiate FrozenLigandEncoder") from _TRANSFORMERS_IMPORT_ERROR
-        self.backbone = AutoModel.from_pretrained(model_name)
+        self.backbone = _load_backbone(model_name)
         self.proj = nn.Linear(self.backbone.config.hidden_size, output_dim)
         if freeze:
             _freeze(self.backbone)

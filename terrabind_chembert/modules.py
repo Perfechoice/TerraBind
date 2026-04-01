@@ -44,7 +44,7 @@ class PairBiasAttention(nn.Module):
         bias = self.bias_proj(x).permute(0, 1, 3, 2).unsqueeze(-2)
         logits = logits + bias
         if mask is not None:
-            attn_mask = mask[:, :, None, None, :]
+            attn_mask = mask[:, None, None, None, :]
             logits = logits.masked_fill(~attn_mask, torch.finfo(logits.dtype).min)
         weights = torch.softmax(logits, dim=-1)
         weights = self.dropout(weights)
@@ -105,4 +105,3 @@ class Pairformer(nn.Module):
 class DistogramOutput:
     logits: Tensor
     bin_edges: Tensor
-
