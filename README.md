@@ -2,6 +2,8 @@
 
 This repository contains a TerraBind-inspired research scaffold that replaces the original COATI ligand encoder with a ChemBERT-style SMILES encoder.
 
+For the full BindingDB cleaning, structure-supervision, and saved-path inventory, see `DATA_PROCESSING.md`.
+
 ## What is implemented
 
 - Frozen protein sequence encoder wrapper
@@ -56,6 +58,78 @@ python scripts/split_bindingdb.py \
   --output-dir data/splits \
   --split-key uniprot_id
 ```
+
+The cleaned BindingDB CSV contains these columns:
+
+- `sample_id`
+- `ligand_smiles`
+- `target_name`
+- `target_sequence`
+- `target_length`
+- `uniprot_id`
+- `affinity_type`
+- `affinity_value_nm`
+- `affinity_value_m`
+- `p_affinity`
+- `pdb_complex_ids`
+- `ligand_het_id`
+- `source_row_index`
+
+The server-side cleaned copies currently live under `/mnt/disk/xlz/terrabind`:
+
+- `/mnt/disk/xlz/terrabind/bindingdb_terrabind.csv`
+- `/mnt/disk/xlz/terrabind/splits/bindingdb_train.csv`
+- `/mnt/disk/xlz/terrabind/splits/bindingdb_val.csv`
+- `/mnt/disk/xlz/terrabind/splits/bindingdb_test.csv`
+
+Prepare the structure-aware BindingDB subset:
+
+```bash
+python scripts/prepare_bindingdb_structure.py \
+  --input-csv /mnt/disk/xlz/terrabind/bindingdb_terrabind_with_structure.csv \
+  --output-dir /mnt/disk/xlz/terrabind/structure_supervision_v1 \
+  --min-identity 0.4
+```
+
+This step:
+
+- reads the resolved structure paths from `bindingdb_terrabind_with_structure.csv`
+- parses mmCIF files
+- performs local sequence-to-chain matching instead of naive left alignment
+- extracts residue-level protein coordinates and heavy-atom ligand coordinates
+- writes residue-atom distance matrices and distogram bins as `.npz`
+- records match metadata such as `chain_identity`, `chain_start`, and `chain_end`
+
+The structure-supervision outputs are organized as:
+
+- `/mnt/disk/xlz/terrabind/structure_supervision_v1/manifest.jsonl`
+- `/mnt/disk/xlz/terrabind/structure_supervision_v1/failures.jsonl`
+- `/mnt/disk/xlz/terrabind/structure_supervision_v1/npz/`
+- `/mnt/disk/xlz/terrabind/structure_supervision_v1/metadata/`
+
+Classify generated structure samples by match quality:
+
+```bash
+python scripts/classify_structure_manifest.py \
+  --input-csv /mnt/disk/xlz/terrabind/bindingdb_terrabind_with_structure.csv \
+  --manifest /mnt/disk/xlz/terrabind/structure_supervision_v1/manifest.jsonl \
+  --failures /mnt/disk/xlz/terrabind/structure_supervision_v1/failures.jsonl \
+  --output-dir /mnt/disk/xlz/terrabind/structure_supervision_v1_classified
+```
+
+The classifier exports:
+
+- `bindingdb_structure_high.csv` for `identity >= 0.9`
+- `bindingdb_structure_medium.csv` for `0.7 <= identity < 0.9`
+- `bindingdb_structure_low.csv` for `0.4 <= identity < 0.7`
+- `structure_rerun_candidates.csv` for samples that still need re-mapping
+
+The current structure source files on the server are:
+
+- original BindingDB TSV: `/mnt/disk/zqe/ai2bmd-data/bindingDB/BindingDB_All.tsv`
+- structure-aware CSV: `/mnt/disk/xlz/terrabind/bindingdb_terrabind_with_structure.csv`
+- downloaded missing mmCIFs: `/mnt/disk/xlz/terrabind/pdb_mmcif`
+- structure source manifest: `/mnt/disk/xlz/terrabind/pdb_structure_sources.csv`
 
 Train on the cleaned BindingDB split files:
 
